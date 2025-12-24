@@ -1,6 +1,10 @@
-# 🌳 syntax-tree-surfer 🌳🌊
+# 🌳 treeswing.nvim 🌳🌊
 
-### Syntax Tree Surfer is a plugin for Neovim that helps you surf through your document and move elements around using the nvim-treesitter API.
+> **Fork Notice**: This is a maintained fork of [ziontee113/syntax-tree-surfer](https://github.com/ziontee113/syntax-tree-surfer).
+> The original plugin was unmaintained and broken due to nvim-treesitter API changes.
+> Maintained by [@meithon](https://github.com/meithon).
+
+A Neovim plugin that helps you swing through your document and move elements around using the Treesitter API.
 
 ![tree surfing cover](https://user-images.githubusercontent.com/102876811/163170119-89369c35-a061-4058-aaeb-1706ea6fa4cf.jpg)
 
@@ -11,6 +15,12 @@
 1. [Version 1.1 Update](#version-11-update)
 1. [Version 2.0 Beta Update](#version-20-beta-update)
 1. [Version 2.2 Update](#version-22-update)
+
+## Changes from syntax-tree-surfer
+
+- Removed dependency on deprecated `nvim-treesitter.ts_utils` module
+- Renamed commands: `STS*` → `TSW*`
+- Module name: `require("treeswing")` instead of `require("syntax-tree-surfer")`
 
 # Version 1.0 Functionalities
 
@@ -34,12 +44,16 @@ https://user-images.githubusercontent.com/102876811/174811583-52b7beb0-853f-4ac9
 
 # How do I install?
 
-#### Use your favorite Plugin Manager with the link [ziontee113/syntax-tree-surfer](ziontee113/syntax-tree-surfer)
-
-For Packer:
+#### lazy.nvim
 
 ```lua
-use "ziontee113/syntax-tree-surfer"
+{ "meithon/treeswing.nvim" }
+```
+
+#### Packer
+
+```lua
+use "meithon/treeswing.nvim"
 ```
 
 # How do I set things up?
@@ -47,59 +61,59 @@ use "ziontee113/syntax-tree-surfer"
 ### Here's my suggestion:
 
 ```lua
--- Syntax Tree Surfer
+-- Treeswing
 local opts = {noremap = true, silent = true}
 
 -- Normal Mode Swapping:
 -- Swap The Master Node relative to the cursor with it's siblings, Dot Repeatable
 vim.keymap.set("n", "vU", function()
-	vim.opt.opfunc = "v:lua.STSSwapUpNormal_Dot"
+	vim.opt.opfunc = "v:lua.TSWSwapUpNormal_Dot"
 	return "g@l"
 end, { silent = true, expr = true })
 vim.keymap.set("n", "vD", function()
-	vim.opt.opfunc = "v:lua.STSSwapDownNormal_Dot"
+	vim.opt.opfunc = "v:lua.TSWSwapDownNormal_Dot"
 	return "g@l"
 end, { silent = true, expr = true })
 
 -- Swap Current Node at the Cursor with it's siblings, Dot Repeatable
 vim.keymap.set("n", "vd", function()
-	vim.opt.opfunc = "v:lua.STSSwapCurrentNodeNextNormal_Dot"
+	vim.opt.opfunc = "v:lua.TSWSwapCurrentNodeNextNormal_Dot"
 	return "g@l"
 end, { silent = true, expr = true })
 vim.keymap.set("n", "vu", function()
-	vim.opt.opfunc = "v:lua.STSSwapCurrentNodePrevNormal_Dot"
+	vim.opt.opfunc = "v:lua.TSWSwapCurrentNodePrevNormal_Dot"
 	return "g@l"
 end, { silent = true, expr = true })
 
 --> If the mappings above don't work, use these instead (no dot repeatable)
--- vim.keymap.set("n", "vd", '<cmd>STSSwapCurrentNodeNextNormal<cr>', opts)
--- vim.keymap.set("n", "vu", '<cmd>STSSwapCurrentNodePrevNormal<cr>', opts)
--- vim.keymap.set("n", "vD", '<cmd>STSSwapDownNormal<cr>', opts)
--- vim.keymap.set("n", "vU", '<cmd>STSSwapUpNormal<cr>', opts)
+-- vim.keymap.set("n", "vd", '<cmd>TSWSwapCurrentNodeNextNormal<cr>', opts)
+-- vim.keymap.set("n", "vu", '<cmd>TSWSwapCurrentNodePrevNormal<cr>', opts)
+-- vim.keymap.set("n", "vD", '<cmd>TSWSwapDownNormal<cr>', opts)
+-- vim.keymap.set("n", "vU", '<cmd>TSWSwapUpNormal<cr>', opts)
 
 -- Visual Selection from Normal Mode
-vim.keymap.set("n", "vx", '<cmd>STSSelectMasterNode<cr>', opts)
-vim.keymap.set("n", "vn", '<cmd>STSSelectCurrentNode<cr>', opts)
+vim.keymap.set("n", "vx", '<cmd>TSWSelectMasterNode<cr>', opts)
+vim.keymap.set("n", "vn", '<cmd>TSWSelectCurrentNode<cr>', opts)
 
 -- Select Nodes in Visual Mode
-vim.keymap.set("x", "J", '<cmd>STSSelectNextSiblingNode<cr>', opts)
-vim.keymap.set("x", "K", '<cmd>STSSelectPrevSiblingNode<cr>', opts)
-vim.keymap.set("x", "H", '<cmd>STSSelectParentNode<cr>', opts)
-vim.keymap.set("x", "L", '<cmd>STSSelectChildNode<cr>', opts)
+vim.keymap.set("x", "J", '<cmd>TSWSelectNextSiblingNode<cr>', opts)
+vim.keymap.set("x", "K", '<cmd>TSWSelectPrevSiblingNode<cr>', opts)
+vim.keymap.set("x", "H", '<cmd>TSWSelectParentNode<cr>', opts)
+vim.keymap.set("x", "L", '<cmd>TSWSelectChildNode<cr>', opts)
 
 -- Swapping Nodes in Visual Mode
-vim.keymap.set("x", "<A-j>", '<cmd>STSSwapNextVisual<cr>', opts)
-vim.keymap.set("x", "<A-k>", '<cmd>STSSwapPrevVisual<cr>', opts)
+vim.keymap.set("x", "<A-j>", '<cmd>TSWSwapNextVisual<cr>', opts)
+vim.keymap.set("x", "<A-k>", '<cmd>TSWSwapPrevVisual<cr>', opts)
 ```
 
-# Now let's start Tree Surfing! 🌲💦
+# Now let's start Tree Swinging! 🌲💦
 
 ### Version 1.1 update
 
 This feature will help you save some keystrokes & brain power when you want to create some code at the top level node of your current cursor position.
 
 ```lua
-lua require("syntax-tree-surfer").go_to_top_node_and_execute_commands(false, { "normal! O", "normal! O", "startinsert" })<cr>
+lua require("treeswing").go_to_top_node_and_execute_commands(false, { "normal! O", "normal! O", "startinsert" })<cr>
 ```
 
 The .go_to_top_node_and_execute_commands() method takes 2 arguments:
@@ -125,9 +139,9 @@ https://user-images.githubusercontent.com/102876811/169820922-b1eefa5e-6ed9-4ebd
 Example mappings for Version 2.0 Beta functionalities:
 
 ```lua
--- Syntax Tree Surfer V2 Mappings
+-- Treeswing V2 Mappings
 -- Targeted Jump with virtual_text
-local sts = require("syntax-tree-surfer")
+local sts = require("treeswing")
 vim.keymap.set("n", "gv", function() -- only jump to variable_declarations
 	sts.targeted_jump({ "variable_declaration" })
 end, opts)
@@ -214,8 +228,8 @@ end, opts)
 
 -- Setup Function example:
 -- These are the default options:
-require("syntax-tree-surfer").setup({
-	highlight_group = "STS_highlight",
+require("treeswing").setup({
+	highlight_group = "TSW_highlight",
 	disable_no_instance_found_report = false,
 	default_desired_types = {
 		"function",
@@ -248,7 +262,7 @@ require("syntax-tree-surfer").setup({
 
 ### Because every languages have different schemas and node-types, you can check the node-types that you're interested in with https://github.com/nvim-treesitter/playground
 
-#### You can also do a quick check using the command :STSPrintNodesAtCursor
+#### You can also do a quick check using the command :TSWPrintNodesAtCursor
 
 
 # Version 2.2 Update
@@ -262,19 +276,20 @@ Example mapping:
 
 ```lua
 -- Holds a node, or swaps the held node
-vim.keymap.set("n", "gnh", "<cmd>STSSwapOrHold<cr>", opts)
+vim.keymap.set("n", "gnh", "<cmd>TSWSwapOrHold<cr>", opts)
 -- Same for visual
-vim.keymap.set("x", "gnh", "<cmd>STSSwapOrHoldVisual<cr>", opts)
+vim.keymap.set("x", "gnh", "<cmd>TSWSwapOrHoldVisual<cr>", opts)
 ```
 
 The lower-level functionality can be accessed via:
 ```lua
-require("syntax-tree-surfer").hold_or_swap(true) -- param is_visual boolean
-require("syntax-tree-surfer").clear_held_node()
+require("treeswing").hold_or_swap(true) -- param is_visual boolean
+require("treeswing").clear_held_node()
 ```
-note that `STSSwapOrHoldVisual` will clear the visual selection, but `hold_or_swap(true)` will not.
+note that `TSWSwapOrHoldVisual` will clear the visual selection, but `hold_or_swap(true)` will not.
 
 # Special Thanks To:
+### [@ziontee113](https://github.com/ziontee113) for creating the original [syntax-tree-surfer](https://github.com/ziontee113/syntax-tree-surfer)
 ### Dr. David A. Kunz for creating [Let's create a Neovim plugin using Treesitter and Lua](https://www.youtube.com/watch?v=dPQfsASHNkg)
 ### NVIM Treesitter Team - https://github.com/nvim-treesitter/nvim-treesitter
 ### @lmburns for [#9](https://github.com/ziontee113/syntax-tree-surfer/pull/9)

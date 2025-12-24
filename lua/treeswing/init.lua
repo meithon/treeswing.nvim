@@ -1,8 +1,77 @@
 ---@diagnostic disable: missing-parameter, empty-block
 
-local ts_utils = require("nvim-treesitter.ts_utils")
-
 local M = {}
+
+local function get_vim_range(range, buf)
+	local srow, scol, erow, ecol = unpack(range)
+	srow = srow + 1
+	scol = scol + 1
+	erow = erow + 1
+	if ecol == 0 then
+		erow = erow - 1
+		ecol = vim.fn.col({ erow, "$" })
+	end
+	return srow, scol, erow, ecol
+end
+
+local function get_root_for_node(node)
+	local parent = node:parent()
+	while parent do
+		node = parent
+		parent = node:parent()
+	end
+	return node
+end
+
+local function goto_node(node, goto_end, avoid_set_jump)
+	if not node then
+		return
+	end
+	if not avoid_set_jump then
+		vim.cmd("normal! m'")
+	end
+	local row, col
+	if goto_end then
+		row, col = node:end_()
+	else
+		row, col = node:start()
+	end
+	vim.api.nvim_win_set_cursor(0, { row + 1, col })
+end
+
+local function swap_nodes(node_a, node_b, bufnr, cursor_to_second)
+	if not node_a or not node_b then
+		return
+	end
+	local range_a = { node_a:range() }
+	local range_b = { node_b:range() }
+
+	local text_a = vim.treesitter.get_node_text(node_a, bufnr)
+	local text_b = vim.treesitter.get_node_text(node_b, bufnr)
+
+	local lines_a = vim.split(text_a, "\n", { plain = true })
+	local lines_b = vim.split(text_b, "\n", { plain = true })
+
+	local first_range, second_range, first_lines, second_lines
+	if range_a[1] < range_b[1] or (range_a[1] == range_b[1] and range_a[2] < range_b[2]) then
+		first_range, second_range = range_a, range_b
+		first_lines, second_lines = lines_b, lines_a
+	else
+		first_range, second_range = range_b, range_a
+		first_lines, second_lines = lines_a, lines_b
+	end
+
+	vim.api.nvim_buf_set_text(bufnr, second_range[1], second_range[2], second_range[3], second_range[4], second_lines)
+	vim.api.nvim_buf_set_text(bufnr, first_range[1], first_range[2], first_range[3], first_range[4], first_lines)
+
+	if cursor_to_second then
+		if range_a[1] < range_b[1] or (range_a[1] == range_b[1] and range_a[2] < range_b[2]) then
+			vim.api.nvim_win_set_cursor(0, { range_b[1] + 1, range_b[2] })
+		else
+			vim.api.nvim_win_set_cursor(0, { range_a[1] + 1, range_a[2] })
+		end
+	end
+end
 
 local function get_node_at_cursor()
   local r, c = unpack(vim.api.nvim_win_get_cursor(0))
@@ -56,7 +125,7 @@ end --}}}
 
 function M.update_selection(buf, node, selection_mode) -- rip from the old ts_utils{{{
 	selection_mode = selection_mode or "charwise"
-	local start_row, start_col, end_row, end_col = ts_utils.get_vim_range({ vim.treesitter.get_node_range(node) }, buf)
+	local start_row, start_col, end_row, end_col = get_vim_range({ vim.treesitter.get_node_range(node) }, buf)
 
 	vim.fn.setpos(".", { buf, start_row, start_col, 0 })
 
@@ -80,7 +149,7 @@ local get_visual_node = function() --{{{
 	vim.cmd("normal! o")
 	local nodeB = get_node_at_cursor()
 	vim.cmd("normal! o")
-	local root = ts_utils.get_root_for_node(node)
+	local root = get_root_for_node(node)
 
 	if nodeA:id() ~= nodeB:id() then --> get the true node
 		local true_range = find_range_from_2nodes(nodeA, nodeB)
@@ -174,7 +243,7 @@ M.surf = function(direction, mode, move) --{{{
 
 	if target ~= nil then
 		if move == true then
-			ts_utils.swap_nodes(node, target, bufnr, true)
+			swap_nodes(node, target, bufnr, true)
 
 			if mode == "visual" then
 				target = get_node_at_cursor()
@@ -203,7 +272,7 @@ end --}}}
 
 M.jump_to_current_node = function(start_or_end)
 	local node = get_node_at_cursor()
-	ts_utils.goto_node(node, start_or_end, true)
+	goto_node(node, start_or_end, true)
 end
 
 ---
@@ -214,7 +283,7 @@ local function get_master_node(block_check) --{{{
 		error("No Treesitter parser found")
 	end
 
-	local root = ts_utils.get_root_for_node(node)
+	local root = get_root_for_node(node)
 
 	local start_row = node:start()
 	local parent = node:parent()
@@ -263,7 +332,7 @@ M.move = function(mode, up) --{{{
 	end
 
 	if target ~= nil then
-		ts_utils.swap_nodes(node, target, bufnr, true)
+		swap_nodes(node, target, bufnr, true)
 
 		if mode == "v" then
 			target = get_node_at_cursor()
@@ -276,69 +345,69 @@ end --}}}
 --! Create User Commands for 1.0 functionalities !{{{
 
 -- Swap in Normal Mode
-vim.api.nvim_create_user_command("STSSwapUpNormal", function()
+vim.api.nvim_create_user_command("TSWSwapUpNormal", function()
 	M.move("n", true)
 end, {})
-vim.api.nvim_create_user_command("STSSwapDownNormal", function()
+vim.api.nvim_create_user_command("TSWSwapDownNormal", function()
 	M.move("n", false)
 end, {})
-vim.api.nvim_create_user_command("STSSwapCurrentNodePrevNormal", function()
+vim.api.nvim_create_user_command("TSWSwapCurrentNodePrevNormal", function()
 	M.surf("prev", "normal", true)
 end, {})
-vim.api.nvim_create_user_command("STSSwapCurrentNodeNextNormal", function()
+vim.api.nvim_create_user_command("TSWSwapCurrentNodeNextNormal", function()
 	M.surf("next", "normal", true)
 end, {})
 
 -- Select Node from Normal Mode
-vim.api.nvim_create_user_command("STSSelectCurrentNode", function()
+vim.api.nvim_create_user_command("TSWSelectCurrentNode", function()
 	M.select_current_node()
 end, {})
-vim.api.nvim_create_user_command("STSSelectMasterNode", function()
+vim.api.nvim_create_user_command("TSWSelectMasterNode", function()
 	M.select()
 end, {})
 
 -- Jump to Node in Normal Mode
-vim.api.nvim_create_user_command("STSJumpToStartOfCurrentNode", function()
+vim.api.nvim_create_user_command("TSWJumpToStartOfCurrentNode", function()
 	M.jump_to_current_node(false)
 end, {})
-vim.api.nvim_create_user_command("STSJumpToEndOfCurrentNode", function()
+vim.api.nvim_create_user_command("TSWJumpToEndOfCurrentNode", function()
 	M.jump_to_current_node(true)
 end, {})
 
 -- Select Node from Visual Mode
-vim.api.nvim_create_user_command("STSSelectParentNode", function()
+vim.api.nvim_create_user_command("TSWSelectParentNode", function()
 	M.surf("parent", "visual")
 end, {})
-vim.api.nvim_create_user_command("STSSelectChildNode", function()
+vim.api.nvim_create_user_command("TSWSelectChildNode", function()
 	M.surf("child", "visual")
 end, {})
-vim.api.nvim_create_user_command("STSSelectPrevSiblingNode", function()
+vim.api.nvim_create_user_command("TSWSelectPrevSiblingNode", function()
 	M.surf("prev", "visual")
 end, {})
-vim.api.nvim_create_user_command("STSSelectNextSiblingNode", function()
+vim.api.nvim_create_user_command("TSWSelectNextSiblingNode", function()
 	M.surf("next", "visual")
 end, {})
 
 -- Swap in Visual Mode
-vim.api.nvim_create_user_command("STSSwapNextVisual", function()
+vim.api.nvim_create_user_command("TSWSwapNextVisual", function()
 	M.surf("next", "visual", true)
 end, {})
-vim.api.nvim_create_user_command("STSSwapPrevVisual", function()
+vim.api.nvim_create_user_command("TSWSwapPrevVisual", function()
 	M.surf("prev", "visual", true)
 end, {}) --}}}
 
 -- Global Variables for Normal Swap Dot Repeat{{{
-_G.STSSwapCurrentNodePrevNormal_Dot = function()
-	vim.cmd("STSSwapCurrentNodePrevNormal")
+_G.TSWSwapCurrentNodePrevNormal_Dot = function()
+	vim.cmd("TSWSwapCurrentNodePrevNormal")
 end
-_G.STSSwapCurrentNodeNextNormal_Dot = function()
-	vim.cmd("STSSwapCurrentNodeNextNormal")
+_G.TSWSwapCurrentNodeNextNormal_Dot = function()
+	vim.cmd("TSWSwapCurrentNodeNextNormal")
 end
-_G.STSSwapUpNormal_Dot = function()
-	vim.cmd("STSSwapUpNormal")
+_G.TSWSwapUpNormal_Dot = function()
+	vim.cmd("TSWSwapUpNormal")
 end
-_G.STSSwapDownNormal_Dot = function()
-	vim.cmd("STSSwapDownNormal")
+_G.TSWSwapDownNormal_Dot = function()
+	vim.cmd("TSWSwapDownNormal")
 end --}}}
 
 --- version 1.1
@@ -349,7 +418,7 @@ local function get_top_node() --{{{
 		error("No Treesitter parser found")
 	end
 
-	local root = ts_utils.get_root_for_node(node)
+	local root = get_root_for_node(node)
 
 	local parent = node:parent()
 
@@ -363,7 +432,7 @@ end --}}}
 
 local function go_to_top_node(go_to_end) --{{{
 	local node = get_top_node()
-	ts_utils.goto_node(node, go_to_end)
+	goto_node(node, go_to_end)
 end --}}}
 
 M.go_to_top_node_and_execute_commands = function(go_to_end, list_of_commands) --{{{
@@ -382,7 +451,7 @@ M.go_to_top_node_and_execute_commands = function(go_to_end, list_of_commands) --
 end --}}}
 
 M.go_to_node_and_execute_commands = function(node, go_to_end, list_of_commands) --{{{
-	ts_utils.goto_node(node, go_to_end)
+	goto_node(node, go_to_end)
 
 	-- I want to create a function at the top level
 	vim.schedule(function()
@@ -399,10 +468,10 @@ M.get_master_node = get_master_node
 -- Imports & Aliases{{{
 M.opts = {
 	disable_no_instance_found_report = false,
-	highlight_group = "STS_highlight",
+	highlight_group = "TSW_highlight",
 }
 
-vim.cmd(":highlight STS_highlight guifg=#00F1F5")
+vim.cmd(":highlight TSW_highlight guifg=#00F1F5")
 
 local api = vim.api
 local ns = api.nvim_create_namespace("tree_testing_ns")
@@ -909,7 +978,7 @@ local function print_nodes_at_cursor() --{{{
 	print(vim.inspect(types))
 end --}}}
 
-vim.api.nvim_create_user_command("STSPrintNodesAtCursor", function()
+vim.api.nvim_create_user_command("TSWPrintNodesAtCursor", function()
 	print_nodes_at_cursor()
 end, {})
 
@@ -946,7 +1015,7 @@ local function swap_held_node(node) --{{{
 	local bufnr = vim.api.nvim_get_current_buf()
 
 	if held_node ~= nil and held_node.bufnr == bufnr then -- make sure we're swapping nodes in the same buffer
-		ts_utils.swap_nodes(held_node.node, node, bufnr, true)
+		swap_nodes(held_node.node, node, bufnr, true)
 		api.nvim_buf_del_extmark(0, ns, held_node.extmark_id) --clear the extmark, probably don't need it after this
 		held_node = nil
 	else
@@ -981,11 +1050,11 @@ M.clear_held_node = function()
   held_node = nil
 end
 
-vim.api.nvim_create_user_command("STSSwapOrHold", function()
+vim.api.nvim_create_user_command("TSWSwapOrHold", function()
 	M.hold_or_swap(false)
 end, {})
 
-vim.api.nvim_create_user_command("STSSwapOrHoldVisual", function()
+vim.api.nvim_create_user_command("TSWSwapOrHoldVisual", function()
 	M.hold_or_swap(true)
 	vim.cmd("norm! ")
 end, {})
