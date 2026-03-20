@@ -30,11 +30,12 @@ local function goto_node(node, goto_end, avoid_set_jump)
 	if not avoid_set_jump then
 		vim.cmd("normal! m'")
 	end
+	local srow, scol, erow, ecol = node:range()
 	local row, col
 	if goto_end then
-		row, col = node:end_()
+		row, col = erow, ecol
 	else
-		row, col = node:start()
+		row, col = srow, scol
 	end
 	vim.api.nvim_win_set_cursor(0, { row + 1, col })
 end
@@ -73,10 +74,12 @@ local function swap_nodes(node_a, node_b, bufnr, cursor_to_second)
 	end
 end
 
-local function get_node_at_cursor()
-  local r, c = unpack(vim.api.nvim_win_get_cursor(0))
-  vim.treesitter.get_parser(0):parse({ r - 1, c, r - 1, c })
-  return vim.treesitter.get_node()
+local function get_node_at_cursor(parse_now)
+	local r, c = unpack(vim.api.nvim_win_get_cursor(0))
+	if parse_now ~= false then
+		vim.treesitter.get_parser(0):parse({ r - 1, c, r - 1, c })
+	end
+	return vim.treesitter.get_node()
 end
 
 local function find_range_from_2nodes(nodeA, nodeB) --{{{
@@ -271,14 +274,21 @@ end --}}}
 ---
 
 M.jump_to_current_node = function(start_or_end)
-	local node = get_node_at_cursor()
+	local node = get_node_at_cursor(false)
+	goto_node(node, start_or_end, true)
+end
+
+local get_master_node
+
+M.jump_to_master_node = function(start_or_end)
+	local node = get_master_node(false, get_node_at_cursor(false))
 	goto_node(node, start_or_end, true)
 end
 
 ---
 
-local function get_master_node(block_check) --{{{
-	local node = get_node_at_cursor()
+get_master_node = function(block_check, node) --{{{
+	node = node or get_node_at_cursor()
 	if node == nil then
 		error("No Treesitter parser found")
 	end
@@ -372,6 +382,12 @@ vim.api.nvim_create_user_command("TSWJumpToStartOfCurrentNode", function()
 end, {})
 vim.api.nvim_create_user_command("TSWJumpToEndOfCurrentNode", function()
 	M.jump_to_current_node(true)
+end, {})
+vim.api.nvim_create_user_command("TSWJumpToStartOfMasterNode", function()
+	M.jump_to_master_node(false)
+end, {})
+vim.api.nvim_create_user_command("TSWJumpToEndOfMasterNode", function()
+	M.jump_to_master_node(true)
 end, {})
 
 -- Select Node from Visual Mode
@@ -1044,10 +1060,10 @@ M.hold_or_swap = function(visual_mode) --{{{
 end --}}}
 
 M.clear_held_node = function()
-  if held_node and held_node.extmark_id then
-    api.nvim_buf_del_extmark(0, ns, held_node.extmark_id)
-  end
-  held_node = nil
+	if held_node and held_node.extmark_id then
+		api.nvim_buf_del_extmark(0, ns, held_node.extmark_id)
+	end
+	held_node = nil
 end
 
 vim.api.nvim_create_user_command("TSWSwapOrHold", function()
